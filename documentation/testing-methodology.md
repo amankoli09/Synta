@@ -1,0 +1,3 @@
+# Testing methodology
+
+The automated integration test exercises API health, validation, sample allowlisting and all five bundled programs. The backend executes only predefined identifiers, with timeouts, limited output and temporary compilation directories. Missing executables produce Not Executed rather than fabricated output. SQL runs in a separate in-memory SQLite database. A reviewer should generate each sample's documentation, compare its claims with the code and observed output, and record notes and a verification status in the testing page. Automated execution does not verify generated prose.

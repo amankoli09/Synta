@@ -1,0 +1,1377 @@
+"use client";
+import React, { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import Editor from "@monaco-editor/react";
+import ReactMarkdown from "react-markdown";
+import { jsPDF } from "jspdf";
+import {
+  LayoutDashboard,
+  FileCode2,
+  GitCompareArrows,
+  ShieldCheck,
+  History,
+  Settings,
+  PanelLeft,
+  Plus,
+  Code2,
+  ArrowUpRight,
+  Search,
+  Download,
+  Copy,
+  Trash2,
+  Upload,
+  Play,
+  Check,
+  FileText,
+} from "lucide-react";
+type Any = Record<string, any>;
+const api = async (path: string, options?: RequestInit) => {
+  let r: Response;
+  try {
+    r = await fetch("/api" + path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    throw Error(
+      "Cannot connect to the backend. Check that the app is running and try again.",
+    );
+  }
+  let j;
+  try {
+    j = await r.json();
+  } catch {
+    throw Error(
+      "The server returned an unexpected response. Please try again.",
+    );
+  }
+  if (!r.ok) throw Error(j.error || "Request failed");
+  return j.data;
+};
+const post = (x: unknown) => ({ method: "POST", body: JSON.stringify(x) });
+const langs = [
+  "Python",
+  "Java",
+  "C++",
+  "C",
+  "JavaScript",
+  "TypeScript",
+  "SQL",
+  "HTML",
+  "CSS",
+];
+const audiences = [
+  "Beginner",
+  "Student",
+  "Developer",
+  "Technical professional",
+];
+const formats = [
+  "Detailed documentation",
+  "Concise documentation",
+  "Technical reference",
+  "Beginner-friendly explanation",
+];
+const initial = {
+  projectName: "",
+  sourceCode: "",
+  language: "Python",
+  purpose: "",
+  audience: "Student",
+  format: "Detailed documentation",
+};
+const tabs = [
+  ["overview", "Overview"],
+  ["codeExplanation", "Code explanation"],
+  ["functionDocumentation", "Functions"],
+  ["commentedCode", "Commented code"],
+  ["userGuide", "User guide"],
+  ["limitations", "Limitations"],
+];
+function download(name: string, text: string, type = "text/plain") {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function markdown(d: Any) {
+  return (
+    `# ${d.projectName}\n\nLanguage: ${d.language}\n\n## Original source code\n\n\`\`\`${d.language}\n${d.sourceCode}\n\`\`\`\n\n` +
+    tabs
+      .map(
+        ([k, l]) =>
+          `## ${l}\n\n${k === "commentedCode" ? "```\n" + d.output[k] + "\n```" : d.output[k]}`,
+      )
+      .join("\n\n")
+  );
+}
+function pdf(title: string, body: string) {
+  const doc = new jsPDF();
+  const lines = doc.splitTextToSize(body, 180);
+  let y = 20;
+  doc.setFontSize(11);
+  for (const line of lines) {
+    if (y > 278) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.text(line, 15, y);
+    y += 5;
+  }
+  const count = doc.getNumberOfPages();
+  for (let i = 1; i <= count; i++) {
+    doc.setPage(i);
+    doc.setFontSize(9);
+    doc.text(`Synta · ${i} / ${count}`, 15, 290);
+  }
+  doc.save(title + ".pdf");
+}
+export default function App() {
+  const [page, S] = useState("Overview"),
+    [collapsed, C] = useState(false),
+    [data, D] = useState<Any>({ ...initial }),
+    [output, O] = useState<Any | null>(null),
+    [tab, T] = useState("overview"),
+    [samples, SS] = useState<Any[]>([]),
+    [stats, ST] = useState<Any | null>(null),
+    [history, H] = useState<Any[]>([]),
+    [results, R] = useState<Any[]>([]),
+    [comparisons, SC] = useState<Any[]>([]),
+    [comparison, CO] = useState<Any | null>(null),
+    [health, HE] = useState<Any | null>(null),
+    [settings, SE] = useState<Any>(initial),
+    [busy, B] = useState(""),
+    [error, E] = useState(""),
+    [notice, N] = useState(""),
+    [search, Q] = useState(""),
+    [filter, F] = useState("All"),
+    [date, SD] = useState(""),
+    [sort, SO] = useState("Newest"),
+    [selected, SEL] = useState("factorial"),
+    [editorReady, ER] = useState(false),
+    [editorFallback, EF] = useState(false),
+    [mobileMenu, MM] = useState(false),
+    [initializing, INIT] = useState(true);
+  useEffect(() => {
+    if (page !== "Documentation Generator") {
+      ER(false);
+      EF(false);
+      return;
+    }
+    if (editorReady) return;
+    const timer = setTimeout(() => EF(true), 8000);
+    return () => clearTimeout(timer);
+  }, [page, editorReady]);
+  const refresh = async () => {
+    try {
+      const [a, b, c, d, e, f, g] = await Promise.all([
+        api("/dashboard"),
+        api("/samples"),
+        api("/documentation"),
+        api("/tests/results"),
+        api("/health"),
+        api("/settings"),
+        api("/prompts/comparisons"),
+      ]);
+      ST(a);
+      SS(b);
+      H(c);
+      R(d);
+      HE(e);
+      SE(f);
+      SC(g);
+    } catch (e) {
+      HE(null);
+      E((e as Error).message);
+    } finally {
+      INIT(false);
+    }
+  };
+  useEffect(() => {
+    api("/settings")
+      .then((f) =>
+        D((prev) => ({
+          ...prev,
+          language: f.language,
+          audience: f.audience,
+          format: f.format,
+        })),
+      )
+      .catch(() => {});
+    refresh();
+  }, []);
+  const update = (key: string, value: string) =>
+    D((prev) => ({ ...prev, [key]: value }));
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      N("Copied to clipboard.");
+    } catch {
+      E("Unable to copy. Please check your browser clipboard permissions.");
+    }
+  };
+  const saveSettings = async () => {
+    try {
+      await api("/settings", { method: "PUT", body: JSON.stringify(settings) });
+      D((prev) => ({
+        ...prev,
+        language: settings.language,
+        audience: settings.audience,
+        format: settings.format,
+      }));
+      N("Preferences saved.");
+    } catch (e) {
+      E((e as Error).message);
+    }
+  };
+  const saveReview = async (
+    id: number,
+    verificationStatus: string,
+    notes: string,
+  ) => {
+    try {
+      await api("/tests/verify", post({ id, verificationStatus, notes }));
+      await refresh();
+      N("Review saved.");
+    } catch (e) {
+      E((e as Error).message);
+    }
+  };
+  const saveComparison = async () => {
+    if (!comparison) return;
+    try {
+      await api("/prompts/comparisons/" + comparison.id, {
+        method: "PUT",
+        body: JSON.stringify({ results: comparison.results }),
+      });
+      N("Evaluations saved.");
+      await refresh();
+    } catch (e) {
+      E((e as Error).message);
+    }
+  };
+  const comparisonReport = () =>
+    `# Prompt comparison\n\n` +
+    (comparison?.results || [])
+      .map(
+        (x: Any) =>
+          `## ${x.name}\n\nStatus: ${x.status}\nDuration: ${x.duration} ms\nOutput length: ${x.response.length} characters\n\n### Prompt template\n\n${x.template}\n\n### Constructed prompt\n\n${x.prompt}\n\n### Response\n\n${x.response || x.error || "No response"}\n\n### Manual evaluation\n\n${Object.entries(
+            x.scores || {},
+          )
+            .map(([k, v]) => `${k}: ${v}/5`)
+            .join("\n")}\n\nNotes: ${x.notes || "None"}`,
+      )
+      .join("\n\n");
+  const choose = (s: Any) => {
+    D({
+      ...data,
+      sourceCode: s.code,
+      language: s.language,
+      projectName: s.name,
+      purpose: s.description,
+    });
+    S("Documentation Generator");
+    O(null);
+  };
+  const generate = async () => {
+    E("");
+    B("Sending source code for analysis and documentation");
+    try {
+      const x = await api("/documentation/generate", post(data));
+      O(x);
+      T("overview");
+      N("Documentation generated and saved.");
+      await refresh();
+    } catch (e) {
+      E((e as Error).message);
+    } finally {
+      B("");
+    }
+  };
+  const load = async (id: number) => {
+    try {
+      const d = await api("/documentation/" + id);
+      D({
+        projectName: d.projectName,
+        sourceCode: d.sourceCode,
+        language: d.language,
+        purpose: d.purpose,
+        audience: d.audience,
+        format: d.format,
+      });
+      O(d);
+      S("Documentation Generator");
+    } catch (e) {
+      E((e as Error).message);
+    }
+  };
+  const run = async (id: string) => {
+    B("Running trusted sample");
+    E("");
+    try {
+      await api("/tests/run", post({ sampleId: id }));
+      await refresh();
+    } catch (e) {
+      E((e as Error).message);
+    } finally {
+      B("");
+    }
+  };
+  const compare = async () => {
+    const s = samples.find((s) => s.id === selected);
+    if (!s) return;
+    B("Running three prompts");
+    E("");
+    try {
+      const x = await api(
+        "/prompts/compare",
+        post({
+          ...initial,
+          projectName: s.name,
+          sourceCode: s.code,
+          language: s.language,
+          purpose: s.description,
+          sampleId: s.id,
+        }),
+      );
+      CO(x);
+      await refresh();
+    } catch (e) {
+      E((e as Error).message);
+    } finally {
+      B("");
+    }
+  };
+  const nav = [
+    ["Overview", "Overview", LayoutDashboard],
+    ["Documentation Generator", "Generate", FileCode2],
+    ["Prompt Comparison", "Compare", GitCompareArrows],
+    ["Testing & Validation", "Testing", ShieldCheck],
+    ["Documentation History", "History", History],
+    ["Settings", "Settings", Settings],
+  ] as const;
+  return (
+    <div className={"app " + (collapsed ? "collapsed" : "")}>
+      <aside className={mobileMenu ? "mobile-open" : ""}>
+        <div className="brand">
+          <Link href="/" aria-label="Synta home">
+            <Image
+              className="synta-logo"
+              src="/synta-logo.png"
+              alt="Synta"
+              width={42}
+              height={42}
+              priority
+            />
+          </Link>
+        </div>
+        <div className="side-label">WORKSPACE</div>
+        <nav>
+          {nav.map(([name, label, Icon]) => (
+            <button
+              key={name}
+              className={page === name ? "active" : ""}
+              aria-label={name}
+              title={name}
+              aria-current={page === name ? "page" : undefined}
+              onClick={() => {
+                S(name);
+                MM(false);
+                E("");
+                N("");
+              }}
+            >
+              <Icon size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="side-bottom">
+          <div className="status-dot" />{" "}
+          <span>
+            Local workspace<small>Private by design</small>
+          </span>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <button
+            className="icon-btn"
+            aria-label="Toggle sidebar"
+            onClick={() => {
+              C(!collapsed);
+              MM(!mobileMenu);
+            }}
+          >
+            <PanelLeft size={19} />
+          </button>
+          <span className="breadcrumb">
+            Workspace <span>/</span> <b>{page}</b>
+          </span>
+          <div className="header-right">
+            <span className={"connection " + (health ? "online" : "")}>
+              {initializing
+                ? "Connecting…"
+                : health
+                  ? "Server connected"
+                  : "Server unavailable"}
+            </span>
+            <button className="avatar" onClick={() => S("Settings")}>
+              DC
+            </button>
+          </div>
+        </header>
+        <div className="content">
+          {error && (
+            <div className="alert error">
+              {error}
+              <button onClick={() => E("")}>×</button>
+            </div>
+          )}
+          {notice && (
+            <div className="alert">
+              {notice}
+              <button onClick={() => N("")}>×</button>
+            </div>
+          )}
+          {page === "Overview" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">YOUR WORKSPACE</div>
+                  <h1>Overview</h1>
+                  <p>Everything you need to turn code into clarity.</p>
+                </div>
+                <button
+                  className="primary"
+                  onClick={() => S("Documentation Generator")}
+                >
+                  <Plus size={17} /> New documentation
+                </button>
+              </div>
+              <div className="stats">
+                {[
+                  ["Documentation", stats?.total, "Total generated", FileText],
+                  [
+                    "Code samples",
+                    stats?.samples,
+                    "Unique samples processed",
+                    Code2,
+                  ],
+                  [
+                    "Tests completed",
+                    stats?.tests,
+                    "Actual executions",
+                    ShieldCheck,
+                  ],
+                  ["Verified", stats?.verified, "Documentation reviews", Check],
+                ].map(([label, n, sub, Icon]: any) => (
+                  <div className="stat card" key={label}>
+                    <div className="stat-top">
+                      <span>{label}</span>
+                      <Icon size={18} />
+                    </div>
+                    <strong>{n ?? "—"}</strong>
+                    <small>{sub}</small>
+                  </div>
+                ))}
+              </div>
+              <div className="overview-grid">
+                <section className="card recent">
+                  <div className="section-head">
+                    <div>
+                      <h2>Recent documentation</h2>
+                      <p>Your latest work, all in one place.</p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => S("Documentation History")}
+                    >
+                      View all <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                  {stats?.recent?.length ? (
+                    stats.recent.map((x: Any) => (
+                      <button
+                        className="list-row"
+                        key={x.id}
+                        onClick={() => load(x.id)}
+                      >
+                        <span className="file-icon">
+                          <FileCode2 size={18} />
+                        </span>
+                        <span>
+                          <b>{x.projectName}</b>
+                          <small>
+                            {x.language} · {x.createdAt}
+                          </small>
+                        </span>
+                        <ArrowUpRight size={16} />
+                      </button>
+                    ))
+                  ) : (
+                    <div className="empty">
+                      <span className="empty-icon">
+                        <FileText size={23} />
+                      </span>
+                      <b>No documentation yet</b>
+                      <p>
+                        Generate your first document and it will appear here.
+                      </p>
+                      <button onClick={() => S("Documentation Generator")}>
+                        Create documentation
+                      </button>
+                    </div>
+                  )}
+                </section>
+                <section className="card quick">
+                  <div className="section-head">
+                    <div>
+                      <h2>Start with a sample</h2>
+                      <p>Explore the workflow with working code.</p>
+                    </div>
+                  </div>
+                  {samples.slice(0, 3).map((s) => (
+                    <button
+                      className="sample-row"
+                      key={s.id}
+                      onClick={() => choose(s)}
+                    >
+                      <span className="sample-icon">
+                        <Code2 size={17} />
+                      </span>
+                      <span>
+                        <b>{s.name}</b>
+                        <small>{s.language}</small>
+                      </span>
+                      <ArrowUpRight size={15} />
+                    </button>
+                  ))}
+                  <button
+                    className="text-button bottom-link"
+                    onClick={() => S("Testing & Validation")}
+                  >
+                    Explore all samples <ArrowUpRight size={15} />
+                  </button>
+                </section>
+              </div>
+              <div className="tip">
+                <span className="tip-icon">
+                  <Code2 size={19} />
+                </span>
+                <div>
+                  <b>From source code to useful documentation</b>
+                  <p>
+                    Paste your code, choose your audience, and let Synta handle
+                    the rest.
+                  </p>
+                </div>
+                <button onClick={() => S("Documentation Generator")}>
+                  Open generator <ArrowUpRight size={15} />
+                </button>
+              </div>
+            </>
+          )}
+          {page === "Documentation Generator" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">CREATE</div>
+                  <h1>Documentation generator</h1>
+                  <p>Turn source code into structured, useful documentation.</p>
+                </div>
+              </div>
+              {health && !health.geminiConfigured && (
+                <div className="alert">
+                  Gemini is not configured. Add your API key to backend/.env and
+                  restart the app.{" "}
+                  <button onClick={() => S("Settings")}>Setup details</button>
+                </div>
+              )}
+              <div className="workspace">
+                <section className="card editor-card">
+                  <div className="section-head">
+                    <div>
+                      <h2>Source code</h2>
+                      <p>Paste code or start with a sample.</p>
+                    </div>
+                    <label className="button upload-button">
+                      <Upload size={15} /> Upload
+                      <input
+                        className="file-input"
+                        type="file"
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          if (f.size > 100000) {
+                            E("File exceeds 100 KB.");
+                            return;
+                          }
+                          const code = await f.text();
+                          const ext = f.name.split(".").pop()?.toLowerCase();
+                          const map: Any = {
+                            py: "Python",
+                            js: "JavaScript",
+                            ts: "TypeScript",
+                            java: "Java",
+                            cpp: "C++",
+                            c: "C",
+                            sql: "SQL",
+                            html: "HTML",
+                            css: "CSS",
+                          };
+                          D((prev) => ({
+                            ...prev,
+                            sourceCode: code,
+                            language: map[ext || ""] || prev.language,
+                            projectName: prev.projectName || f.name,
+                          }));
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className="editor-toolbar">
+                    <select
+                      aria-label="Programming language"
+                      value={data.language}
+                      onChange={(e) => update("language", e.target.value)}
+                    >
+                      {langs.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Load a code sample"
+                      value=""
+                      onChange={(e) => {
+                        const s = samples.find((x) => x.id === e.target.value);
+                        if (s) choose(s);
+                      }}
+                    >
+                      <option value="">Load sample</option>
+                      {samples.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button onClick={() => update("sourceCode", "")}>
+                      Clear
+                    </button>
+                  </div>
+                  <div className="editor">
+                    {editorFallback && !editorReady ? (
+                      <div className="editor-fallback">
+                        <div>
+                          Code editor unavailable. You can still paste or type
+                          your code below.
+                        </div>
+                        <textarea
+                          aria-label="Source code"
+                          value={data.sourceCode}
+                          onChange={(e) => update("sourceCode", e.target.value)}
+                          spellCheck={false}
+                        />
+                        <button
+                          onClick={() => {
+                            EF(false);
+                            ER(false);
+                            setTimeout(() => EF(true), 8000);
+                          }}
+                        >
+                          Retry editor
+                        </button>
+                      </div>
+                    ) : (
+                      <Editor
+                        onMount={() => {
+                          ER(true);
+                          EF(false);
+                        }}
+                        loading={
+                          <div className="editor-loading">
+                            Loading code editor…
+                          </div>
+                        }
+                        height="330px"
+                        language={
+                          (
+                            {
+                              Python: "python",
+                              Java: "java",
+                              "C++": "cpp",
+                              C: "c",
+                              JavaScript: "javascript",
+                              TypeScript: "typescript",
+                              SQL: "sql",
+                              HTML: "html",
+                              CSS: "css",
+                            } as Any
+                          )[data.language]
+                        }
+                        value={data.sourceCode}
+                        onChange={(v) => update("sourceCode", v || "")}
+                        options={{
+                          minimap: { enabled: false },
+                          fontSize: 13,
+                          scrollBeyondLastLine: false,
+                          wordWrap: "on",
+                          lineNumbers: "on",
+                          padding: { top: 14 },
+                        }}
+                      />
+                    )}
+                  </div>
+                  <div className="fields">
+                    <label>
+                      Project name
+                      <input
+                        value={data.projectName}
+                        onChange={(e) => update("projectName", e.target.value)}
+                        placeholder="e.g. Student records"
+                      />
+                    </label>
+                    <label>
+                      Project purpose
+                      <input
+                        value={data.purpose}
+                        onChange={(e) => update("purpose", e.target.value)}
+                        placeholder="What does this project do?"
+                      />
+                    </label>
+                    <label>
+                      Target audience
+                      <select
+                        value={data.audience}
+                        onChange={(e) => update("audience", e.target.value)}
+                      >
+                        {audiences.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Documentation format
+                      <select
+                        value={data.format}
+                        onChange={(e) => update("format", e.target.value)}
+                      >
+                        {formats.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <button
+                    className="primary wide"
+                    disabled={!!busy || !data.sourceCode || !data.projectName}
+                    onClick={generate}
+                  >
+                    {busy || "Generate documentation"}
+                  </button>
+                </section>
+                <section className="card output-card">
+                  <div className="section-head">
+                    <div>
+                      <h2>Generated documentation</h2>
+                      <p>Your explanation will appear here.</p>
+                    </div>
+                    {output && (
+                      <button className="button" onClick={generate}>
+                        Regenerate
+                      </button>
+                    )}
+                  </div>
+                  {busy ? (
+                    <div className="loading">
+                      <div className="spinner" />
+                      <b>{busy}</b>
+                      <p>
+                        The server validates, analyzes, and saves the result
+                        before returning it.
+                      </p>
+                      <div className="skeleton" />
+                      <div className="skeleton short" />
+                      <div className="skeleton" />
+                    </div>
+                  ) : output ? (
+                    <>
+                      <div className="tabs">
+                        {tabs.map(([k, l]) => (
+                          <button
+                            className={tab === k ? "selected" : ""}
+                            onClick={() => T(k)}
+                            key={k}
+                          >
+                            {l}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="document">
+                        {tab === "commentedCode" ? (
+                          <pre>{output.output[tab]}</pre>
+                        ) : (
+                          <ReactMarkdown>{output.output[tab]}</ReactMarkdown>
+                        )}
+                      </div>
+                      <div className="actions">
+                        <button onClick={() => copy(markdown(output))}>
+                          <Copy size={15} /> Copy all
+                        </button>
+                        <button
+                          onClick={() => copy(output.output.commentedCode)}
+                        >
+                          Copy code
+                        </button>
+                        <button
+                          onClick={() =>
+                            download(
+                              "documentation.md",
+                              markdown(output),
+                              "text/markdown",
+                            )
+                          }
+                        >
+                          Markdown
+                        </button>
+                        <button
+                          onClick={() =>
+                            download("documentation.txt", markdown(output))
+                          }
+                        >
+                          TXT
+                        </button>
+                        <button
+                          onClick={() =>
+                            download(
+                              "commented-code.txt",
+                              output.output.commentedCode,
+                            )
+                          }
+                        >
+                          Code
+                        </button>
+                        <button
+                          onClick={() => pdf("documentation", markdown(output))}
+                        >
+                          <Download size={15} /> PDF
+                        </button>
+                      </div>
+                      <small>
+                        Automatically saved to history and local outputs.
+                      </small>
+                    </>
+                  ) : (
+                    <div className="empty output-empty">
+                      <span className="empty-icon">
+                        <FileText size={24} />
+                      </span>
+                      <b>Ready when you are</b>
+                      <p>
+                        Add your source code and generate documentation to see
+                        it here.
+                      </p>
+                    </div>
+                  )}
+                </section>
+              </div>
+            </>
+          )}
+          {page === "Documentation History" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">LIBRARY</div>
+                  <h1>Documentation history</h1>
+                  <p>Search and revisit your saved work.</p>
+                </div>
+              </div>
+              <div className="card panel">
+                <div className="filters">
+                  <div className="search">
+                    <Search size={17} />
+                    <input
+                      placeholder="Search projects"
+                      value={search}
+                      onChange={(e) => Q(e.target.value)}
+                    />
+                  </div>
+                  <select value={filter} onChange={(e) => F(e.target.value)}>
+                    <option>All</option>
+                    {langs.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => SD(e.target.value)}
+                  />
+                  <select value={sort} onChange={(e) => SO(e.target.value)}>
+                    <option>Newest</option>
+                    <option>Oldest</option>
+                  </select>
+                </div>
+                {history
+                  .filter(
+                    (x) =>
+                      x.projectName
+                        .toLowerCase()
+                        .includes(search.toLowerCase()) &&
+                      (filter === "All" || x.language === filter) &&
+                      (!date || x.createdAt.startsWith(date)),
+                  )
+                  .sort((a, b) =>
+                    sort === "Newest" ? b.id - a.id : a.id - b.id,
+                  )
+                  .map((x) => (
+                    <div className="list-row" key={x.id}>
+                      <span className="file-icon">
+                        <FileCode2 size={18} />
+                      </span>
+                      <span>
+                        <b>{x.projectName}</b>
+                        <small>
+                          {x.language} · {x.createdAt}
+                        </small>
+                      </span>
+                      <button onClick={() => load(x.id)}>Open</button>
+                      <button
+                        aria-label="Delete"
+                        onClick={async () => {
+                          if (confirm("Delete this documentation record?")) {
+                            try {
+                              await api("/documentation/" + x.id, {
+                                method: "DELETE",
+                              });
+                              if (output?.id === x.id) O(null);
+                              await refresh();
+                              N("Documentation deleted.");
+                            } catch (e) {
+                              E((e as Error).message);
+                            }
+                          }
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  ))}
+                {!history.filter(
+                  (x) =>
+                    x.projectName
+                      .toLowerCase()
+                      .includes(search.toLowerCase()) &&
+                    (filter === "All" || x.language === filter) &&
+                    (!date || x.createdAt.startsWith(date)),
+                ).length && (
+                  <div className="empty">
+                    <b>
+                      {history.length
+                        ? "No matching documents"
+                        : "No saved documents"}
+                    </b>
+                    <p>
+                      {history.length
+                        ? "Try a different search or filter."
+                        : "Your generated documentation will appear here."}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {page === "Testing & Validation" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">QUALITY</div>
+                  <h1>Testing & validation</h1>
+                  <p>Run trusted samples and record your technical review.</p>
+                </div>
+                <button
+                  className="button"
+                  onClick={() =>
+                    download(
+                      "validation-report.md",
+                      results
+                        .map(
+                          (x) =>
+                            `## ${x.sampleId}\nExecution: ${x.executionStatus}\nExpected: ${x.expected}\nActual: ${x.actual}\nReview: ${x.verificationStatus}\nNotes: ${x.notes}`,
+                        )
+                        .join("\n\n"),
+                    )
+                  }
+                >
+                  <Download size={16} /> Export report
+                </button>
+              </div>
+              <div className="sample-grid">
+                {samples.map((s) => {
+                  const r = results.find((x) => x.sampleId === s.id);
+                  return (
+                    <div className="card sample-card" key={s.id}>
+                      <div className="sample-title">
+                        <span className="sample-icon">
+                          <Code2 size={17} />
+                        </span>
+                        <span>
+                          <b>{s.name}</b>
+                          <small>
+                            {s.language} · {s.id}
+                          </small>
+                        </span>
+                        <span className="badge">
+                          {r?.executionStatus || "Not tested"}
+                        </span>
+                      </div>
+                      <p>{s.description}</p>
+                      <div className="test-details">
+                        <div>
+                          <small>TEST INPUT</small>
+                          <code>{s.input}</code>
+                        </div>
+                        <div>
+                          <small>EXPECTED OUTPUT</small>
+                          <code>{s.expected}</code>
+                        </div>
+                        {r && (
+                          <div>
+                            <small>ACTUAL OUTPUT</small>
+                            <code>{r.actual || r.notes || "—"}</code>
+                          </div>
+                        )}
+                      </div>
+                      <details>
+                        <summary>View source code</summary>
+                        <pre>{s.code}</pre>
+                      </details>
+                      {r && (
+                        <div className="review">
+                          <label>
+                            Documentation review
+                            <select
+                              value={r.verificationStatus}
+                              onChange={(e) =>
+                                saveReview(r.id, e.target.value, r.notes || "")
+                              }
+                            >
+                              <option>Not tested</option>
+                              <option>Verified</option>
+                              <option>Requires review</option>
+                            </select>
+                          </label>
+                          <label>
+                            Verification notes
+                            <input
+                              defaultValue={r.notes}
+                              onBlur={(e) => {
+                                if (e.target.value !== r.notes)
+                                  saveReview(
+                                    r.id,
+                                    r.verificationStatus,
+                                    e.target.value,
+                                  );
+                              }}
+                              placeholder="Record manual review"
+                            />
+                          </label>
+                        </div>
+                      )}
+                      <div className="actions">
+                        <button onClick={() => choose(s)}>
+                          Generate documentation
+                        </button>
+                        <button disabled={!!busy} onClick={() => run(s.id)}>
+                          <Play size={14} /> Run test
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {page === "Prompt Comparison" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">PROMPT ENGINEERING</div>
+                  <h1>Prompt comparison</h1>
+                  <p>
+                    Run the three templates against the same sample and evaluate
+                    the results.
+                  </p>
+                </div>
+              </div>
+              <div className="card panel">
+                <div className="filters">
+                  <select
+                    value={selected}
+                    onChange={(e) => SEL(e.target.value)}
+                  >
+                    {samples.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="primary"
+                    disabled={!!busy}
+                    onClick={compare}
+                  >
+                    {busy || "Run comparison"}
+                  </button>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const x = comparisons.find(
+                        (c) => String(c.id) === e.target.value,
+                      );
+                      if (x) CO(x);
+                    }}
+                  >
+                    <option value="">
+                      {comparison
+                        ? `Comparison #${comparison.id}`
+                        : "Previous comparisons"}
+                    </option>
+                    {comparisons.map((x) => (
+                      <option value={x.id} key={x.id}>
+                        #{x.id} · {x.createdAt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {comparison ? (
+                  <>
+                    <p>
+                      Scores are manual evaluations, not AI-generated accuracy
+                      claims.
+                    </p>
+                    {comparison.results.map((x: Any, i: number) => (
+                      <div className="comparison" key={i}>
+                        <h2>
+                          {x.name} <span className="badge">{x.status}</span>
+                        </h2>
+                        <small>
+                          {x.duration} ms · {x.response.length} characters{" "}
+                          {x.tokens ? `· ${JSON.stringify(x.tokens)}` : ""}
+                        </small>
+                        {x.error && <p>{x.error}</p>}
+                        <details>
+                          <summary>Prompt template</summary>
+                          <pre>{x.template}</pre>
+                        </details>
+                        <details>
+                          <summary>Constructed prompt</summary>
+                          <pre>{x.prompt}</pre>
+                        </details>
+                        <details open>
+                          <summary>Generated response</summary>
+                          <div className="document">
+                            <ReactMarkdown>
+                              {x.response || "No response."}
+                            </ReactMarkdown>
+                          </div>
+                        </details>
+                        <div className="score-grid">
+                          {[
+                            "Technical accuracy",
+                            "Clarity",
+                            "Completeness",
+                            "Relevance",
+                            "Readability",
+                            "Usefulness",
+                          ].map((metric) => (
+                            <label key={metric}>
+                              {metric}
+                              <select
+                                value={x.scores?.[metric] || ""}
+                                onChange={(e) => {
+                                  const v = structuredClone(comparison);
+                                  if (e.target.value)
+                                    v.results[i].scores[metric] = Number(
+                                      e.target.value,
+                                    );
+                                  else delete v.results[i].scores[metric];
+                                  CO(v);
+                                }}
+                              >
+                                <option value="">Not rated</option>
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <option key={n}>{n}</option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                        <label>
+                          Evaluation notes
+                          <input
+                            value={x.notes || ""}
+                            onChange={(e) => {
+                              const v = structuredClone(comparison);
+                              v.results[i].notes = e.target.value;
+                              CO(v);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                    <div className="actions">
+                      <button className="primary" onClick={saveComparison}>
+                        Save evaluations
+                      </button>
+                      <button
+                        onClick={() =>
+                          download(
+                            "prompt-comparison.md",
+                            comparisonReport(),
+                            "text/markdown",
+                          )
+                        }
+                      >
+                        Markdown
+                      </button>
+                      <button
+                        onClick={() =>
+                          pdf("prompt-comparison", comparisonReport())
+                        }
+                      >
+                        PDF
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="empty">
+                    <b>No comparison selected</b>
+                    <p>
+                      Choose a sample and run the prompts to compare their
+                      outputs.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {page === "Settings" && (
+            <>
+              <div className="page-head">
+                <div>
+                  <div className="eyebrow">PREFERENCES</div>
+                  <h1>Settings</h1>
+                  <p>Manage your local workspace preferences.</p>
+                </div>
+              </div>
+              <div className="settings-grid">
+                <section className="card panel">
+                  <h2>Connection</h2>
+                  <p>Service status and configuration.</p>
+                  <div className="setting-row">
+                    <span>Application server</span>
+                    <b
+                      className={
+                        "setting-status " + (health ? "online" : "offline")
+                      }
+                    >
+                      {initializing
+                        ? "Connecting…"
+                        : health
+                          ? "Connected"
+                          : "Unavailable"}
+                    </b>
+                  </div>
+                  <div className="setting-row">
+                    <span>Database</span>
+                    <b
+                      className={
+                        "setting-status " +
+                        (health?.database ? "online" : "offline")
+                      }
+                    >
+                      {initializing
+                        ? "Connecting…"
+                        : health?.database
+                          ? "Connected"
+                          : "Unavailable"}
+                    </b>
+                  </div>
+                  <div className="setting-row">
+                    <span>Gemini API key</span>
+                    <b>
+                      {health?.geminiConfigured
+                        ? "Configured"
+                        : "Not configured"}
+                    </b>
+                  </div>
+                  <div className="setting-row">
+                    <span>AI model</span>
+                    <b>{health?.model || "—"}</b>
+                  </div>
+                  <div className="callout">
+                    Copy <code>backend/.env.example</code> to{" "}
+                    <code>backend/.env</code>, add your Gemini API key and
+                    restart the app. Your key stays on the server.
+                  </div>
+                </section>
+                <section className="card panel">
+                  <h2>Defaults</h2>
+                  <p>Choose your preferred documentation settings.</p>
+                  <div className="stack">
+                    <label>
+                      Programming language
+                      <select
+                        value={settings.language}
+                        onChange={(e) =>
+                          SE({ ...settings, language: e.target.value })
+                        }
+                      >
+                        {langs.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Target audience
+                      <select
+                        value={settings.audience}
+                        onChange={(e) =>
+                          SE({ ...settings, audience: e.target.value })
+                        }
+                      >
+                        {audiences.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Documentation format
+                      <select
+                        value={settings.format}
+                        onChange={(e) =>
+                          SE({ ...settings, format: e.target.value })
+                        }
+                      >
+                        {formats.map((x) => (
+                          <option key={x}>{x}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <button className="primary" onClick={saveSettings}>
+                      Save preferences
+                    </button>
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

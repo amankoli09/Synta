@@ -1,0 +1,3 @@
+# Prompt engineering
+
+The templates in `frontend/src/server/prompts/` independently specify a software analyst, documentation specialist and technical writer. Each is combined with project name, source language, purpose, audience, format and a JSON-encoded source string. The prompt identifies source code as untrusted data and asks the model not to invent behavior. Documentation generation combines these instructions into one structured JSON response; comparison makes three separate calls and records the exact constructed prompts. Validation checks the shape, not the factual correctness, of responses.
