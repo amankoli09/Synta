@@ -52,15 +52,193 @@ const api = async (path: string, options?: RequestInit) => {
 const post = (x: unknown) => ({ method: "POST", body: JSON.stringify(x) });
 const langs = [
   "Python",
-  "Java",
-  "C++",
   "C",
+  "C++",
+  "C#",
+  "Go",
+  "Java",
   "JavaScript",
   "TypeScript",
+  "React / JSX",
+  "React / TSX",
+  "Next.js / TypeScript",
+  "Node.js / JavaScript",
+  "Express / JavaScript",
+  "Vue",
+  "Angular / TypeScript",
+  "Svelte",
+  "Django / Python",
+  "Flask / Python",
+  "Spring Boot / Java",
+  "ASP.NET / C#",
+  "Flutter / Dart",
+  "Rust",
+  "Kotlin",
+  "Swift",
+  "PHP",
+  "Ruby",
+  "Dart",
+  "Scala",
+  "R",
+  "Julia",
+  "MATLAB",
+  "Bash / Shell",
+  "PowerShell",
+  "Objective-C",
+  "Perl",
+  "Lua",
+  "Elixir",
+  "Haskell",
+  "Solidity",
   "SQL",
   "HTML",
   "CSS",
+  "SCSS",
+  "JSON",
+  "YAML",
+  "XML",
+  "Markdown",
+  "Dockerfile",
+  "Terraform / HCL",
+  "Plain text",
 ];
+const extensionLanguages: Record<string, string> = {
+  py: "Python",
+  c: "C",
+  h: "C",
+  cpp: "C++",
+  cc: "C++",
+  cxx: "C++",
+  hpp: "C++",
+  cs: "C#",
+  go: "Go",
+  java: "Java",
+  js: "JavaScript",
+  jsx: "JavaScript",
+  mjs: "JavaScript",
+  ts: "TypeScript",
+  tsx: "TypeScript",
+  rs: "Rust",
+  kt: "Kotlin",
+  kts: "Kotlin",
+  swift: "Swift",
+  php: "PHP",
+  rb: "Ruby",
+  dart: "Dart",
+  scala: "Scala",
+  r: "R",
+  jl: "Julia",
+  m: "MATLAB",
+  sh: "Bash / Shell",
+  bash: "Bash / Shell",
+  ps1: "PowerShell",
+  pl: "Perl",
+  lua: "Lua",
+  ex: "Elixir",
+  exs: "Elixir",
+  hs: "Haskell",
+  sol: "Solidity",
+  sql: "SQL",
+  html: "HTML",
+  htm: "HTML",
+  css: "CSS",
+  scss: "SCSS",
+  json: "JSON",
+  yaml: "YAML",
+  yml: "YAML",
+  xml: "XML",
+  md: "Markdown",
+  tf: "Terraform / HCL",
+  txt: "Plain text",
+};
+const editorLanguages: Record<string, string> = {
+  Python: "python",
+  C: "c",
+  "C++": "cpp",
+  "C#": "csharp",
+  Go: "go",
+  Java: "java",
+  JavaScript: "javascript",
+  TypeScript: "typescript",
+  "React / JSX": "javascript",
+  "React / TSX": "typescript",
+  "Next.js / TypeScript": "typescript",
+  "Node.js / JavaScript": "javascript",
+  "Express / JavaScript": "javascript",
+  Vue: "html",
+  "Angular / TypeScript": "typescript",
+  Svelte: "html",
+  "Django / Python": "python",
+  "Flask / Python": "python",
+  "Spring Boot / Java": "java",
+  "ASP.NET / C#": "csharp",
+  "Flutter / Dart": "dart",
+  Rust: "rust",
+  Kotlin: "kotlin",
+  Swift: "swift",
+  PHP: "php",
+  Ruby: "ruby",
+  Dart: "dart",
+  Scala: "scala",
+  R: "r",
+  Julia: "julia",
+  MATLAB: "matlab",
+  "Bash / Shell": "shell",
+  PowerShell: "powershell",
+  "Objective-C": "objective-c",
+  Perl: "perl",
+  Lua: "lua",
+  Elixir: "elixir",
+  Haskell: "haskell",
+  Solidity: "sol",
+  SQL: "sql",
+  HTML: "html",
+  CSS: "css",
+  SCSS: "scss",
+  JSON: "json",
+  YAML: "yaml",
+  XML: "xml",
+  Markdown: "markdown",
+  Dockerfile: "dockerfile",
+  "Terraform / HCL": "hcl",
+  "Plain text": "plaintext",
+};
+function LanguageSelect({
+  value,
+  onChange,
+  label = "Programming language",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  label?: string;
+}) {
+  const custom = !langs.includes(value);
+  return (
+    <div className="language-picker">
+      <select
+        aria-label={label}
+        value={custom ? "__custom__" : value}
+        onChange={(e) =>
+          onChange(e.target.value === "__custom__" ? "" : e.target.value)
+        }
+      >
+        {langs.map((language) => (
+          <option key={language}>{language}</option>
+        ))}
+        <option value="__custom__">Other (type a language)</option>
+      </select>
+      {custom && (
+        <input
+          aria-label={`Custom ${label.toLowerCase()}`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Enter language or technology"
+          maxLength={40}
+        />
+      )}
+    </div>
+  );
+}
 const audiences = [
   "Beginner",
   "Student",
@@ -149,7 +327,8 @@ export default function App() {
     [filter, F] = useState("All"),
     [date, SD] = useState(""),
     [sort, SO] = useState("Newest"),
-    [selected, SEL] = useState("factorial"),
+    [selected, SEL] = useState("custom"),
+    [compareData, CD] = useState({ ...initial }),
     [editorReady, ER] = useState(false),
     [editorFallback, EF] = useState(false),
     [mobileMenu, MM] = useState(false),
@@ -321,19 +500,39 @@ export default function App() {
   };
   const compare = async () => {
     const s = samples.find((s) => s.id === selected);
-    if (!s) return;
+    const comparisonInput =
+      selected === "custom"
+        ? compareData
+        : s
+          ? {
+              ...initial,
+              projectName: s.name,
+              sourceCode: s.code,
+              language: s.language,
+              purpose: s.description,
+              audience: settings.audience || initial.audience,
+              format: settings.format || initial.format,
+              sampleId: s.id,
+            }
+          : null;
+    if (
+      !comparisonInput ||
+      !comparisonInput.sourceCode.trim() ||
+      !comparisonInput.language.trim()
+    ) {
+      E(
+        "Enter source code and select a language before running the comparison.",
+      );
+      return;
+    }
     B("Running three prompts");
     E("");
     try {
       const x = await api(
         "/prompts/compare",
         post({
-          ...initial,
-          projectName: s.name,
-          sourceCode: s.code,
-          language: s.language,
-          purpose: s.description,
-          sampleId: s.id,
+          ...comparisonInput,
+          projectName: comparisonInput.projectName.trim() || "My code",
         }),
       );
       CO(x);
@@ -611,21 +810,14 @@ export default function App() {
                           }
                           const code = await f.text();
                           const ext = f.name.split(".").pop()?.toLowerCase();
-                          const map: Any = {
-                            py: "Python",
-                            js: "JavaScript",
-                            ts: "TypeScript",
-                            java: "Java",
-                            cpp: "C++",
-                            c: "C",
-                            sql: "SQL",
-                            html: "HTML",
-                            css: "CSS",
-                          };
                           D((prev) => ({
                             ...prev,
                             sourceCode: code,
-                            language: map[ext || ""] || prev.language,
+                            language:
+                              f.name.toLowerCase() === "dockerfile"
+                                ? "Dockerfile"
+                                : extensionLanguages[ext || ""] ||
+                                  prev.language,
                             projectName: prev.projectName || f.name,
                           }));
                           e.target.value = "";
@@ -634,15 +826,10 @@ export default function App() {
                     </label>
                   </div>
                   <div className="editor-toolbar">
-                    <select
-                      aria-label="Programming language"
+                    <LanguageSelect
                       value={data.language}
-                      onChange={(e) => update("language", e.target.value)}
-                    >
-                      {langs.map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
+                      onChange={(value) => update("language", value)}
+                    />
                     <select
                       aria-label="Load a code sample"
                       value=""
@@ -697,21 +884,7 @@ export default function App() {
                           </div>
                         }
                         height="330px"
-                        language={
-                          (
-                            {
-                              Python: "python",
-                              Java: "java",
-                              "C++": "cpp",
-                              C: "c",
-                              JavaScript: "javascript",
-                              TypeScript: "typescript",
-                              SQL: "sql",
-                              HTML: "html",
-                              CSS: "css",
-                            } as Any
-                          )[data.language]
-                        }
+                        language={editorLanguages[data.language] || "plaintext"}
                         value={data.sourceCode}
                         onChange={(v) => update("sourceCode", v || "")}
                         options={{
@@ -767,7 +940,12 @@ export default function App() {
                   </div>
                   <button
                     className="primary wide"
-                    disabled={!!busy || !data.sourceCode || !data.projectName}
+                    disabled={
+                      !!busy ||
+                      !data.sourceCode.trim() ||
+                      !data.projectName.trim() ||
+                      !data.language.trim()
+                    }
                     onClick={generate}
                   >
                     {busy || "Generate documentation"}
@@ -902,7 +1080,12 @@ export default function App() {
                   </div>
                   <select value={filter} onChange={(e) => F(e.target.value)}>
                     <option>All</option>
-                    {langs.map((x) => (
+                    {[
+                      ...new Set([
+                        ...langs,
+                        ...history.map((item) => String(item.language)),
+                      ]),
+                    ].map((x) => (
                       <option key={x}>{x}</option>
                     ))}
                   </select>
@@ -1103,17 +1286,19 @@ export default function App() {
                   <div className="eyebrow">PROMPT ENGINEERING</div>
                   <h1>Prompt comparison</h1>
                   <p>
-                    Run the three templates against the same sample and evaluate
-                    the results.
+                    Compare the three prompts using your own code or a built-in
+                    sample.
                   </p>
                 </div>
               </div>
               <div className="card panel">
                 <div className="filters">
                   <select
+                    aria-label="Choose code to compare"
                     value={selected}
                     onChange={(e) => SEL(e.target.value)}
                   >
+                    <option value="custom">My own code</option>
                     {samples.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}
@@ -1122,7 +1307,12 @@ export default function App() {
                   </select>
                   <button
                     className="primary"
-                    disabled={!!busy}
+                    disabled={
+                      !!busy ||
+                      (selected === "custom" &&
+                        (!compareData.sourceCode.trim() ||
+                          !compareData.language.trim()))
+                    }
                     onClick={compare}
                   >
                     {busy || "Run comparison"}
@@ -1148,6 +1338,110 @@ export default function App() {
                     ))}
                   </select>
                 </div>
+                {selected === "custom" && (
+                  <div className="comparison-input">
+                    <div className="section-head">
+                      <div>
+                        <h2>Your code</h2>
+                        <p>
+                          Paste any source code or use the code from the
+                          generator.
+                        </p>
+                      </div>
+                      <button
+                        className="button"
+                        onClick={() => {
+                          CD({
+                            projectName: data.projectName,
+                            sourceCode: data.sourceCode,
+                            language: data.language,
+                            purpose: data.purpose,
+                            audience: data.audience,
+                            format: data.format,
+                          });
+                          N("Code copied from the generator.");
+                        }}
+                        disabled={!data.sourceCode.trim()}
+                      >
+                        Use generator code
+                      </button>
+                    </div>
+                    <div className="comparison-fields">
+                      <label>
+                        Project name
+                        <input
+                          value={compareData.projectName}
+                          maxLength={120}
+                          onChange={(e) =>
+                            CD({ ...compareData, projectName: e.target.value })
+                          }
+                          placeholder="My code"
+                        />
+                      </label>
+                      <label>
+                        Programming language
+                        <LanguageSelect
+                          label="Comparison language"
+                          value={compareData.language}
+                          onChange={(language) =>
+                            CD({ ...compareData, language })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Target audience
+                        <select
+                          value={compareData.audience}
+                          onChange={(e) =>
+                            CD({ ...compareData, audience: e.target.value })
+                          }
+                        >
+                          {audiences.map((a) => (
+                            <option key={a}>{a}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Documentation format
+                        <select
+                          value={compareData.format}
+                          onChange={(e) =>
+                            CD({ ...compareData, format: e.target.value })
+                          }
+                        >
+                          {formats.map((f) => (
+                            <option key={f}>{f}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <label>
+                      Project purpose{" "}
+                      <span className="optional-label">Optional</span>
+                      <input
+                        value={compareData.purpose}
+                        maxLength={2000}
+                        onChange={(e) =>
+                          CD({ ...compareData, purpose: e.target.value })
+                        }
+                        placeholder="What does this code do?"
+                      />
+                    </label>
+                    <label className="comparison-code-label">
+                      Source code
+                      <textarea
+                        aria-label="Code to compare"
+                        spellCheck={false}
+                        maxLength={100000}
+                        value={compareData.sourceCode}
+                        onChange={(e) =>
+                          CD({ ...compareData, sourceCode: e.target.value })
+                        }
+                        placeholder="Paste your code here..."
+                      />
+                    </label>
+                  </div>
+                )}
                 {comparison ? (
                   <>
                     <p>
@@ -1252,8 +1546,8 @@ export default function App() {
                   <div className="empty">
                     <b>No comparison selected</b>
                     <p>
-                      Choose a sample and run the prompts to compare their
-                      outputs.
+                      Paste your code or choose a sample, then run the prompts
+                      to compare their outputs.
                     </p>
                   </div>
                 )}
@@ -1326,16 +1620,11 @@ export default function App() {
                   <div className="stack">
                     <label>
                       Programming language
-                      <select
+                      <LanguageSelect
+                        label="Default programming language"
                         value={settings.language}
-                        onChange={(e) =>
-                          SE({ ...settings, language: e.target.value })
-                        }
-                      >
-                        {langs.map((x) => (
-                          <option key={x}>{x}</option>
-                        ))}
-                      </select>
+                        onChange={(language) => SE({ ...settings, language })}
+                      />
                     </label>
                     <label>
                       Target audience

@@ -1487,6 +1487,93 @@ aside nav button svg {
   height: 36px;
 }
 @media (max-width: 700px) {
-  .brand .synta-logo { width: 36px; height: 36px; }
-  aside.mobile-open .brand .synta-logo { width: 42px; height: 42px; }
+  .brand .synta-logo {
+    width: 36px;
+    height: 36px;
+  }
+  aside.mobile-open .brand .synta-logo {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+/* Language selection and custom prompt input */
+.language-picker {
+  min-width: 0;
+}
+.language-picker > select {
+  width: 100%;
+}
+.language-picker > input {
+  width: 100%;
+}
+.editor-toolbar .language-picker {
+  flex: 0 1 180px;
+  min-width: 110px;
+}
+.editor-toolbar .language-picker > select {
+  width: 100%;
+  max-width: none;
+}
+.editor-toolbar .language-picker > input {
+  margin: 4px 0 0;
+  min-height: 36px;
+}
+.comparison-input {
+  padding: 20px;
+  margin: 16px 0 24px;
+  background: #f8f8fa;
+  border: 1px solid #ededf0;
+  border-radius: 12px;
+}
+.comparison-input .section-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.comparison-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 18px 0 14px;
+}
+.comparison-code-label {
+  display: block;
+  margin-top: 14px;
+}
+.comparison-code-label textarea {
+  display: block;
+  width: 100%;
+  min-height: 220px;
+  resize: vertical;
+  margin-top: 7px;
+  padding: 12px;
+  border: 1px solid #e5e5ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #1d1d1f;
+  font:
+    13px/1.6 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+.comparison-code-label textarea:focus-visible {
+  outline: 2px solid #888;
+  outline-offset: 2px;
+}
+.optional-label {
+  color: #999;
+  font-weight: 400;
+  margin-left: 4px;
+}
+@media (max-width: 480px) {
+  .comparison-fields {
+    grid-template-columns: 1fr;
+  }
+  .editor-toolbar {
+    flex-wrap: wrap;
+  }
+  .editor-toolbar .language-picker {
+    flex: 1 1 120px;
+  }
 }

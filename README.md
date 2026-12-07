@@ -19,7 +19,7 @@ Synta is a local academic prototype for **Case Study 44: AI-Based Code Documenta
 - **Documentation generator:** Paste or upload source code, select a language, audience and format, and generate structured documentation with Gemini.
 - **Multiple views:** Explore the overview, code explanation, function documentation, commented code, user guide and limitations.
 - **Exports:** Copy or download generated documentation as Markdown, text or PDF; download commented code separately.
-- **Prompt comparison:** Run three prompt templates against the same sample and manually evaluate their outputs.
+- **Prompt comparison:** Run three prompt templates against your own code or a built-in sample and manually evaluate their outputs.
 - **Testing and validation:** Run five bundled, trusted examples and record manual documentation reviews. Uploaded code is never executed.
 - **History and settings:** Search previous documents, reopen source code, regenerate or delete records, and save local preferences.
 - **Persistent storage:** Successful generations are saved to local SQLite or to Turso on Vercel. Local runs also create Markdown files on disk; hosted users can download them from the app.
@@ -81,7 +81,7 @@ Open **[http://localhost:5001](http://localhost:5001)**, then select **Go to das
 1. Open **Generate** and paste code, upload a file, or load a sample.
 2. Enter a project name and choose the language, intended audience and documentation format.
 3. Select **Generate documentation**, then review the generated sections and export what you need.
-4. Use **History** to find saved work, **Compare** to evaluate prompts, and **Testing** to run the trusted examples and record a review.
+4. Use **History** to find saved work, **Compare** to evaluate prompts on your own code or a sample, and **Testing** to run the trusted examples and record a review. Select **Other** in the language selector to enter a language or technology that is not listed.
 
 AI-generated explanations can be incorrect or incomplete. Review the output and commented code against the original source before relying on them.
 
