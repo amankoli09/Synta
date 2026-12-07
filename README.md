@@ -22,7 +22,7 @@ Synta is a local academic prototype for **Case Study 44: AI-Based Code Documenta
 - **Prompt comparison:** Run three prompt templates against the same sample and manually evaluate their outputs.
 - **Testing and validation:** Run five bundled, trusted examples and record manual documentation reviews. Uploaded code is never executed.
 - **History and settings:** Search previous documents, reopen source code, regenerate or delete records, and save local preferences.
-- **Local storage:** Successful generations are saved to SQLite and written as Markdown files on disk.
+- **Persistent storage:** Successful generations are saved to local SQLite or to Turso on Vercel. Local runs also create Markdown files on disk; hosted users can download them from the app.
 
 ## Tech stack
 
@@ -122,6 +122,15 @@ The `backend/` folder also retains the earlier Express implementation for refere
 ## Local data and privacy
 
 SQLite data is stored at `backend/database/docucode.sqlite`, and generated Markdown is stored in `outputs/`. These locations and `.env` files are ignored by Git. Deleting a documentation record in the app does not remove its generated Markdown file. Source code, outputs, and test records are stored locally in plaintext. Source code submitted for generation is sent to the configured Gemini API.
+
+## Deploying to Vercel
+
+1. Import this repository as a **single Next.js project**, selecting `frontend` as the root directory and Node.js 22.x as the runtime.
+2. Create a Turso database and add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the Vercel project's environment variables.
+3. Add `GEMINI_API_KEY` and `GEMINI_MODEL` to the same Vercel environment. Keep tokens private and never commit them.
+4. Deploy or redeploy the project. Database tables are created automatically on the first request. The Turso database starts empty; local SQLite records are not automatically copied.
+
+On Vercel, documentation and history are persisted in Turso; Markdown can be downloaded from the interface instead of being saved to the server filesystem. The bundled sample library is available, but only the SQL sample is automatically executed in the hosted environment. Other samples report **Not Executed** and can be run locally. No authentication is currently implemented: anyone who can access the deployed app can access its shared data and use its configured API key. Restrict access before storing private information or sharing a deployment broadly.
 
 ## Limitations
 

@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import dotenv from "dotenv";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -12,18 +12,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import explanation from "./prompts/explanation";
 import functions from "./prompts/functions";
 import guide from "./prompts/guide";
+import sampleCode from "./sample-code";
+import { createStorage } from "./storage";
 
 // Next runs with frontend/ as its working directory; keep the existing local data.
 const root = resolve(process.cwd(), "..");
 dotenv.config({ path: join(root, "backend", ".env"), quiet: true });
-mkdirSync(join(root, "backend", "database"), { recursive: true });
-mkdirSync(join(root, "outputs"), { recursive: true });
-const databasePath = join(root, "backend", "database", "docucode.sqlite");
 const globalStore = globalThis;
-const db = (globalStore.__docucodeDb ??= new DatabaseSync(databasePath));
-db.exec(
-  `PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS documentation(id INTEGER PRIMARY KEY, projectName TEXT, sourceCode TEXT, language TEXT, purpose TEXT, audience TEXT, format TEXT, output TEXT, model TEXT, status TEXT, createdAt TEXT DEFAULT CURRENT_TIMESTAMP, updatedAt TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS comparisons(id INTEGER PRIMARY KEY, sampleId TEXT, results TEXT, createdAt TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS test_results(id INTEGER PRIMARY KEY, sampleId TEXT, testInput TEXT, expected TEXT, actual TEXT, executionStatus TEXT, verificationStatus TEXT, notes TEXT, duration INTEGER, createdAt TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT);`,
-);
+const db = (globalStore.__syntaStorage ??= createStorage(root));
 const sampleInfo = [
   {
     id: "factorial",
@@ -74,7 +70,7 @@ const sampleInfo = [
 const samples = () =>
   sampleInfo.map((s) => ({
     ...s,
-    code: readFileSync(join(root, "samples", s.file), "utf8"),
+    code: sampleCode[s.file],
   }));
 const input = z.object({
   projectName: z.string().trim().min(1).max(120),
@@ -192,7 +188,10 @@ async function runSample(s) {
     start = Date.now(),
     dir;
   try {
-    if (s.id === "students") {
+    if (process.env.VERCEL && s.id !== "students") {
+      note =
+        "Automatic execution for this language is not available on Vercel. Run it locally and record your review.";
+    } else if (s.id === "students") {
       const temp = new DatabaseSync(":memory:");
       try {
         temp.exec(s.code.slice(0, s.code.indexOf("SELECT")));
@@ -238,7 +237,7 @@ async function runSample(s) {
         ).stdout.trim();
       }
     }
-    status = actual === s.expected ? "Passed" : "Failed";
+    if (!note) status = actual === s.expected ? "Passed" : "Failed";
   } catch (e) {
     note =
       e.code === "ENOENT"
@@ -249,7 +248,7 @@ async function runSample(s) {
     if (dir) await rm(dir, { recursive: true, force: true });
   }
   const duration = Date.now() - start;
-  const row = db
+  const row = await db
     .prepare(
       "INSERT INTO test_results(sampleId,testInput,expected,actual,executionStatus,verificationStatus,notes,duration) VALUES(?,?,?,?,?,?,?,?)",
     )
@@ -299,27 +298,34 @@ export async function handleRequest(request, { params }) {
     if (method === "GET" && key === "health")
       return ok({
         backend: true,
-        database: true,
+        database: await db.health(),
         geminiConfigured: !!process.env.GEMINI_API_KEY,
         model: model(),
       });
     if (method === "GET" && key === "dashboard")
       return ok({
-        total: db.prepare("SELECT COUNT(*) n FROM documentation").get().n,
-        samples: db
-          .prepare("SELECT COUNT(DISTINCT sourceCode) n FROM documentation")
-          .get().n,
-        tests: db
-          .prepare(
-            "SELECT COUNT(*) n FROM test_results WHERE executionStatus IN ('Passed','Failed')",
-          )
-          .get().n,
-        verified: db
-          .prepare(
-            "SELECT COUNT(*) n FROM test_results WHERE verificationStatus='Verified'",
-          )
-          .get().n,
-        recent: db
+        total: (await db.prepare("SELECT COUNT(*) n FROM documentation").get())
+          .n,
+        samples: (
+          await db
+            .prepare("SELECT COUNT(DISTINCT sourceCode) n FROM documentation")
+            .get()
+        ).n,
+        tests: (
+          await db
+            .prepare(
+              "SELECT COUNT(*) n FROM test_results WHERE executionStatus IN ('Passed','Failed')",
+            )
+            .get()
+        ).n,
+        verified: (
+          await db
+            .prepare(
+              "SELECT COUNT(*) n FROM test_results WHERE verificationStatus='Verified'",
+            )
+            .get()
+        ).n,
+        recent: await db
           .prepare(
             "SELECT id,projectName,language,createdAt FROM documentation ORDER BY id DESC LIMIT 5",
           )
@@ -346,7 +352,7 @@ export async function handleRequest(request, { params }) {
           502,
         );
       }
-      const saved = db
+      const saved = await db
         .prepare(
           "INSERT INTO documentation(projectName,sourceCode,language,purpose,audience,format,output,model,status) VALUES(?,?,?,?,?,?,?,?,?)",
         )
@@ -367,12 +373,15 @@ export async function handleRequest(request, { params }) {
           Object.entries(result)
             .map(([k, v]) => `## ${k}\n\n${v}`)
             .join("\n\n");
-      writeFileSync(join(root, "outputs", `documentation-${id}.md`), md);
+      if (!process.env.VERCEL) {
+        mkdirSync(join(root, "outputs"), { recursive: true });
+        writeFileSync(join(root, "outputs", `documentation-${id}.md`), md);
+      }
       return ok({ id, ...d, output: result, model: model() });
     }
     if (method === "GET" && key === "documentation")
       return ok(
-        db
+        await db
           .prepare(
             "SELECT id,projectName,language,createdAt,updatedAt FROM documentation ORDER BY id DESC",
           )
@@ -386,12 +395,16 @@ export async function handleRequest(request, { params }) {
       const id = positiveId(path[1]);
       if (!id) return fail("Documentation not found", 404);
       if (method === "GET") {
-        const d = db.prepare("SELECT * FROM documentation WHERE id=?").get(id);
+        const d = await db
+          .prepare("SELECT * FROM documentation WHERE id=?")
+          .get(id);
         return d
           ? ok({ ...d, output: JSON.parse(d.output) })
           : fail("Documentation not found", 404);
       }
-      const result = db.prepare("DELETE FROM documentation WHERE id=?").run(id);
+      const result = await db
+        .prepare("DELETE FROM documentation WHERE id=?")
+        .run(id);
       return result.changes
         ? ok({ deleted: true })
         : fail("Documentation not found", 404);
@@ -429,7 +442,7 @@ export async function handleRequest(request, { params }) {
           });
         }
       }
-      const entry = db
+      const entry = await db
         .prepare("INSERT INTO comparisons(sampleId,results) VALUES(?,?)")
         .run(
           typeof body.sampleId === "string" ? body.sampleId : null,
@@ -439,10 +452,9 @@ export async function handleRequest(request, { params }) {
     }
     if (method === "GET" && key === "prompts/comparisons")
       return ok(
-        db
-          .prepare("SELECT * FROM comparisons ORDER BY id DESC")
-          .all()
-          .map((x) => ({ ...x, results: JSON.parse(x.results) })),
+        (
+          await db.prepare("SELECT * FROM comparisons ORDER BY id DESC").all()
+        ).map((x) => ({ ...x, results: JSON.parse(x.results) })),
       );
     if (
       method === "PUT" &&
@@ -471,7 +483,7 @@ export async function handleRequest(request, { params }) {
           .length(3),
       });
       const d = schema.parse(body),
-        result = db
+        result = await db
           .prepare("UPDATE comparisons SET results=? WHERE id=?")
           .run(JSON.stringify(d.results), id);
       return result.changes
@@ -485,7 +497,7 @@ export async function handleRequest(request, { params }) {
     }
     if (method === "GET" && key === "tests/results")
       return ok(
-        db.prepare("SELECT * FROM test_results ORDER BY id DESC").all(),
+        await db.prepare("SELECT * FROM test_results ORDER BY id DESC").all(),
       );
     if (method === "POST" && key === "tests/verify") {
       const d = z
@@ -499,7 +511,7 @@ export async function handleRequest(request, { params }) {
             notes: z.string().max(5000),
           })
           .parse(body),
-        result = db
+        result = await db
           .prepare(
             "UPDATE test_results SET verificationStatus=?,notes=? WHERE id=?",
           )
@@ -514,7 +526,9 @@ export async function handleRequest(request, { params }) {
       format: "Detailed documentation",
     };
     if (method === "GET" && key === "settings") {
-      const row = db.prepare("SELECT value FROM settings WHERE id=1").get();
+      const row = await db
+        .prepare("SELECT value FROM settings WHERE id=1")
+        .get();
       return ok(row ? JSON.parse(row.value) : defaults);
     }
     if (method === "PUT" && key === "settings") {
@@ -525,9 +539,11 @@ export async function handleRequest(request, { params }) {
           format: input.shape.format,
         })
         .parse(body);
-      db.prepare(
-        "INSERT INTO settings(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
-      ).run(JSON.stringify(d));
+      await db
+        .prepare(
+          "INSERT INTO settings(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value",
+        )
+        .run(JSON.stringify(d));
       return ok(d);
     }
     return fail("Endpoint not found", 404);

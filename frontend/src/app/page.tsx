@@ -6,12 +6,15 @@ export default function Home() {
   return (
     <div className="landing">
       <div className="landing-bar">
-        <Link
-          className="landing-brand"
-          href="/"
-          aria-label="Synta home"
-        >
-          <Image className="synta-logo" src="/synta-logo.png" alt="Synta" width={42} height={42} priority />
+        <Link className="landing-brand" href="/" aria-label="Synta home">
+          <Image
+            className="synta-logo"
+            src="/synta-logo.png"
+            alt="Synta"
+            width={42}
+            height={42}
+            priority
+          />
         </Link>
         <Link className="landing-nav-link" href="/dashboard">
           Open workspace
@@ -36,8 +39,8 @@ export default function Home() {
             Go to dashboard
           </Link>
           <div className="landing-note">
-            <ShieldCheck size={15} /> Your workspace runs locally on your
-            computer.
+            <ShieldCheck size={15} /> Your documentation workspace, ready when
+            you are.
           </div>
         </section>
 

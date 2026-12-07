@@ -391,7 +391,7 @@ export default function App() {
         <div className="side-bottom">
           <div className="status-dot" />{" "}
           <span>
-            Local workspace<small>Private by design</small>
+            Synta workspace<small>Documentation &amp; review</small>
           </span>
         </div>
       </aside>
@@ -861,7 +861,8 @@ export default function App() {
                         </button>
                       </div>
                       <small>
-                        Automatically saved to history and local outputs.
+                        Automatically saved to history. Use the export buttons
+                        to download a copy.
                       </small>
                     </>
                   ) : (
