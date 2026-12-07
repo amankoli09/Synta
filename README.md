@@ -22,6 +22,8 @@ Synta is a local academic prototype for **Case Study 44: AI-Based Code Documenta
 - **Prompt comparison:** Run three prompt templates against your own code or a built-in sample and manually evaluate their outputs.
 - **Testing and validation:** Run five bundled, trusted examples and record manual documentation reviews. Uploaded code is never executed.
 - **History and settings:** Search previous documents, reopen source code, regenerate or delete records, and save local preferences.
+- **Document reviews:** Mark individual documents as reviewed or needing corrections and save review notes.
+- **Shared usage limit:** Gemini attempts are capped per UTC day across the app; settings show the current count.
 - **Persistent storage:** Successful generations are saved to local SQLite or to Turso on Vercel. Local runs also create Markdown files on disk; hosted users can download them from the app.
 
 ## Tech stack
@@ -95,6 +97,8 @@ AI-generated explanations can be incorrect or incomplete. Review the output and 
 | `npm start` | Start the production build on port 5001 |
 | `npm test` | Run API and trusted-sample integration tests against the running server |
 
+`SYNTA_DAILY_AI_LIMIT` is an optional server environment variable (default: `60`). It caps the total number of Gemini API attempts per UTC day across all visitors. Each comparison prompt and each retry counts separately; unsuccessful attempts may also count. It is a request limit, not a guaranteed monetary or token spending cap. Set a quota with your Gemini provider as well. The limit is shared and does not prevent a visitor from consuming it.
+
 For testing, keep the application running in one terminal and run `npm test` in another. The integration test creates test-result records in the local database. Sample execution uses fixed, allowlisted programs with timeouts; it does not run arbitrary uploaded code.
 
 ## Project structure
@@ -136,9 +140,9 @@ On Vercel, documentation and history are persisted in Turso; Markdown can be dow
 
 - This is a local, single-user academic prototype; it does not provide authentication or multi-user access.
 - Gemini responses and AI-generated comments require human review. Prompt instructions are not a guarantee against all prompt injection.
-- The interface shows a single in-progress state rather than streaming individual workflow stages.
-- PDF exports use simple paginated text formatting, and Monaco normally loads from its default CDN.
-- Documentation verification is stored with sample test results rather than linked to a particular generated document.
+- Streaming progress reports the current server stage; network buffering can delay its display.
+- PDF exports use built-in PDF fonts, so some non-Latin characters may not render correctly. Monaco normally loads from its default CDN.
+- Document review is manual and does not prove the AI output is correct.
 - Availability and quotas depend on the configured Gemini model and account.
 
 ## Documentation

@@ -9,6 +9,8 @@ const tables = [
   `CREATE TABLE IF NOT EXISTS comparisons(id INTEGER PRIMARY KEY, sampleId TEXT, results TEXT, createdAt TEXT DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS test_results(id INTEGER PRIMARY KEY, sampleId TEXT, testInput TEXT, expected TEXT, actual TEXT, executionStatus TEXT, verificationStatus TEXT, notes TEXT, duration INTEGER, createdAt TEXT DEFAULT CURRENT_TIMESTAMP)`,
   `CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT)`,
+  `CREATE TABLE IF NOT EXISTS document_reviews(documentationId INTEGER PRIMARY KEY, status TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', updatedAt TEXT DEFAULT CURRENT_TIMESTAMP)`,
+  `CREATE TABLE IF NOT EXISTS usage_daily(day TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0)`,
 ];
 
 export function createStorage(root) {

@@ -9,6 +9,7 @@ Responses have `{success: true, data: ...}` or `{success: false, error: ...}`. T
 | POST | /api/documentation/generate | Validate, generate, save and return documentation |
 | GET | /api/documentation | List documents |
 | GET, DELETE | /api/documentation/:id | Retrieve or delete a document |
+| PUT | /api/documentation/:id/review | Save a document-specific manual review and notes |
 | GET | /api/samples, /api/samples/:id | List or retrieve trusted samples |
 | POST | /api/prompts/compare | Run and save three prompt responses |
 | GET | /api/prompts/comparisons | List comparisons |

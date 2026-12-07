@@ -276,7 +276,7 @@ function download(name: string, text: string, type = "text/plain") {
 }
 function markdown(d: Any) {
   return (
-    `# ${d.projectName}\n\nLanguage: ${d.language}\n\n## Original source code\n\n\`\`\`${d.language}\n${d.sourceCode}\n\`\`\`\n\n` +
+    `# ${d.projectName}\n\nLanguage: ${d.language}\nGenerated: ${d.createdAt || "Date unavailable"}\nModel: ${d.model || "Not recorded"}\nReview: ${d.reviewStatus || "Not reviewed"}\n${d.reviewNotes ? `Review notes: ${d.reviewNotes}\n` : ""}\n## Original source code\n\n\`\`\`${d.language}\n${d.sourceCode}\n\`\`\`\n\n` +
     tabs
       .map(
         ([k, l]) =>
@@ -287,24 +287,74 @@ function markdown(d: Any) {
 }
 function pdf(title: string, body: string) {
   const doc = new jsPDF();
-  const lines = doc.splitTextToSize(body, 180);
-  let y = 20;
-  doc.setFontSize(11);
-  for (const line of lines) {
-    if (y > 278) {
+  let y = 25,
+    inCode = false;
+  const ensure = (space: number) => {
+    if (y + space > 277) {
       doc.addPage();
-      y = 20;
+      y = 22;
     }
-    doc.text(line, 15, y);
-    y += 5;
+  };
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(35);
+  doc.text("SYNTA", 16, 14);
+  doc.setDrawColor(225);
+  doc.line(16, 18, 194, 18);
+  for (const raw of body.split("\n")) {
+    if (raw.trim().startsWith("```")) {
+      inCode = !inCode;
+      y += 2;
+      continue;
+    }
+    if (!raw.trim()) {
+      y += 3;
+      continue;
+    }
+    const heading = !inCode && /^(#{1,3})\s+(.+)$/.exec(raw);
+    const text = heading
+      ? heading[2]
+      : inCode
+        ? raw
+        : raw
+            .replace(/\*\*/g, "")
+            .replace(/`/g, "")
+            .replace(/^\s*[-*]\s+/, "- ");
+    doc.setFont(inCode ? "courier" : "helvetica", heading ? "bold" : "normal");
+    doc.setFontSize(
+      heading ? (heading[1].length === 1 ? 18 : 13) : inCode ? 8 : 10,
+    );
+    doc.setTextColor(heading ? 30 : 65);
+    const lines: string[] = doc.splitTextToSize(
+      text || " ",
+      inCode ? 170 : 178,
+    );
+    const lineHeight = heading ? 7 : inCode ? 4.5 : 5.4;
+    if (heading) {
+      ensure(lineHeight + 6);
+      y += 4;
+    }
+    for (const line of lines) {
+      ensure(lineHeight + 2);
+      if (inCode) {
+        doc.setFillColor(246, 246, 248);
+        doc.rect(16, y - 3.5, 178, lineHeight, "F");
+      }
+      doc.text(line, inCode ? 19 : 16, y);
+      y += lineHeight;
+    }
   }
   const count = doc.getNumberOfPages();
   for (let i = 1; i <= count; i++) {
     doc.setPage(i);
     doc.setFontSize(9);
-    doc.text(`Synta · ${i} / ${count}`, 15, 290);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(130);
+    doc.setDrawColor(230);
+    doc.line(16, 283, 194, 283);
+    doc.text(`Synta · ${i} / ${count}`, 16, 290);
   }
-  doc.save(title + ".pdf");
+  doc.save(title.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "") + ".pdf");
 }
 export default function App() {
   const [page, S] = useState("Overview"),
@@ -456,9 +506,45 @@ export default function App() {
   };
   const generate = async () => {
     E("");
-    B("Sending source code for analysis and documentation");
+    B("Submitting your code");
     try {
-      const x = await api("/documentation/generate", post(data));
+      const response = await fetch("/api/documentation/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/x-ndjson",
+        },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok || !response.body) {
+        let message = "Could not start generation. Please try again.";
+        try {
+          message = (await response.json()).error || message;
+        } catch {}
+        throw new Error(message);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "",
+        x: Any | null = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.type === "progress") B(event.stage);
+          if (event.type === "error") throw new Error(event.error);
+          if (event.type === "complete") x = event.data;
+        }
+        if (done) break;
+      }
+      if (!x)
+        throw new Error(
+          "The connection ended before generation completed. Check History before trying again.",
+        );
       O(x);
       T("overview");
       N("Documentation generated and saved.");
@@ -467,6 +553,24 @@ export default function App() {
       E((e as Error).message);
     } finally {
       B("");
+    }
+  };
+  const saveDocumentReview = async (status: string, notes: string) => {
+    if (!output?.id) return;
+    try {
+      await api(`/documentation/${output.id}/review`, {
+        method: "PUT",
+        body: JSON.stringify({ status, notes }),
+      });
+      O((previous: Any | null) =>
+        previous
+          ? { ...previous, reviewStatus: status, reviewNotes: notes }
+          : previous,
+      );
+      N("Document review saved.");
+      await refresh();
+    } catch (e) {
+      E((e as Error).message);
     }
   };
   const load = async (id: number) => {
@@ -995,6 +1099,50 @@ export default function App() {
                           <ReactMarkdown>{output.output[tab]}</ReactMarkdown>
                         )}
                       </div>
+                      <div className="document-review">
+                        <div>
+                          <strong>Review this document</strong>
+                          <p>
+                            Check the explanation against the source before
+                            marking it reviewed.
+                          </p>
+                        </div>
+                        <label>
+                          Review status
+                          <select
+                            value={output.reviewStatus || "Not reviewed"}
+                            onChange={(e) =>
+                              O({ ...output, reviewStatus: e.target.value })
+                            }
+                          >
+                            <option>Not reviewed</option>
+                            <option>Reviewed</option>
+                            <option>Needs corrections</option>
+                          </select>
+                        </label>
+                        <label>
+                          Review notes
+                          <textarea
+                            value={output.reviewNotes || ""}
+                            maxLength={5000}
+                            onChange={(e) =>
+                              O({ ...output, reviewNotes: e.target.value })
+                            }
+                            placeholder="Add notes about accuracy or corrections"
+                          />
+                        </label>
+                        <button
+                          className="button"
+                          onClick={() =>
+                            saveDocumentReview(
+                              output.reviewStatus || "Not reviewed",
+                              output.reviewNotes || "",
+                            )
+                          }
+                        >
+                          Save review
+                        </button>
+                      </div>
                       <div className="actions">
                         <button onClick={() => copy(markdown(output))}>
                           <Copy size={15} /> Copy all
@@ -1033,7 +1181,9 @@ export default function App() {
                           Code
                         </button>
                         <button
-                          onClick={() => pdf("documentation", markdown(output))}
+                          onClick={() =>
+                            pdf(`Synta-${output.projectName}`, markdown(output))
+                          }
                         >
                           <Download size={15} /> PDF
                         </button>
@@ -1119,7 +1269,8 @@ export default function App() {
                       <span>
                         <b>{x.projectName}</b>
                         <small>
-                          {x.language} · {x.createdAt}
+                          {x.language} · {x.createdAt} ·{" "}
+                          {x.reviewStatus || "Not reviewed"}
                         </small>
                       </span>
                       <button onClick={() => load(x.id)}>Open</button>
@@ -1175,6 +1326,11 @@ export default function App() {
                   <div className="eyebrow">QUALITY</div>
                   <h1>Testing & validation</h1>
                   <p>Run trusted samples and record your technical review.</p>
+                  <p>
+                    {health?.executionEnvironment === "hosted"
+                      ? "Online: SQL runs here. Other samples must be run locally; you can record a manual review."
+                      : "Local mode: samples run when their required runtimes are installed."}
+                  </p>
                 </div>
                 <button
                   className="button"
@@ -1213,6 +1369,13 @@ export default function App() {
                         </span>
                       </div>
                       <p>{s.description}</p>
+                      <div className="execution-hint">
+                        {health?.executionEnvironment === "hosted"
+                          ? s.id === "students"
+                            ? "Available to run online"
+                            : "Run locally — runtime not available online"
+                          : "Runs locally if its runtime is installed"}
+                      </div>
                       <div className="test-details">
                         <div>
                           <small>TEST INPUT</small>
@@ -1270,7 +1433,11 @@ export default function App() {
                           Generate documentation
                         </button>
                         <button disabled={!!busy} onClick={() => run(s.id)}>
-                          <Play size={14} /> Run test
+                          <Play size={14} />{" "}
+                          {health?.executionEnvironment === "hosted" &&
+                          s.id !== "students"
+                            ? "Record not executed"
+                            : "Run test"}
                         </button>
                       </div>
                     </div>
@@ -1608,6 +1775,19 @@ export default function App() {
                     <span>AI model</span>
                     <b>{health?.model || "—"}</b>
                   </div>
+                  <div className="setting-row">
+                    <span>Shared AI requests today</span>
+                    <b>
+                      {health?.aiUsage
+                        ? `${health.aiUsage.used} / ${health.aiUsage.limit}`
+                        : "—"}
+                    </b>
+                  </div>
+                  <p>
+                    Shared daily limit resets at midnight UTC. Each Gemini
+                    attempt, including retries and each comparison prompt,
+                    counts.
+                  </p>
                   <div className="callout">
                     Copy <code>backend/.env.example</code> to{" "}
                     <code>backend/.env</code>, add your Gemini API key and

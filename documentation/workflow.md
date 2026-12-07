@@ -12,4 +12,4 @@ flowchart TD
  H --> I[Refresh dashboard and history]
 ```
 
-The interface reports a single in-flight operation; it does not claim intermediate stages have finished. A failure is shown to the user. The database insert and file write are not an atomic transaction; a file-write failure can leave a saved record.
+The server streams the current stage during generation and reports failures. Some network infrastructure may buffer progress. SQLite or Turso is the source of truth; local Markdown file creation is best effort and a saved document can still be exported if file creation fails.
