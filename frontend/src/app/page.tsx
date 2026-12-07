@@ -1,6 +1,15 @@
 import Link from "next/link";
 import Image from "next/image";
-import { BookOpen, Braces, FileText, ShieldCheck } from "lucide-react";
+import {
+  BookOpen,
+  Braces,
+  FileCode2,
+  FileText,
+  GitCompareArrows,
+  Layers3,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 
 export default function Home() {
   return (
@@ -99,6 +108,123 @@ export default function Home() {
           <ShieldCheck size={15} /> Review and test sample programs
         </span>
       </div>
+
+      <section className="landing-workflow" aria-labelledby="workflow-heading">
+        <div className="landing-section-heading">
+          <div>
+            <div className="landing-kicker">
+              <span /> THE WORKFLOW
+            </div>
+            <h2 id="workflow-heading">From code to clarity.</h2>
+            <p>
+              A simple path from source code to documentation you can review and
+              share.
+            </p>
+          </div>
+          <span className="workflow-caption">A SIMPLE, CONNECTED PROCESS</span>
+        </div>
+
+        <div
+          className="workflow-graph"
+          aria-label="Workflow: add source code, analyze with Gemini, review documentation"
+        >
+          <div className="workflow-node">
+            <span className="workflow-node-icon">
+              <FileCode2 size={21} />
+            </span>
+            <div>
+              <strong>Source code</strong>
+              <small>Paste, upload, or choose a sample</small>
+            </div>
+          </div>
+          <div className="workflow-connector" aria-hidden="true">
+            <span />
+          </div>
+          <div className="workflow-node workflow-node-center">
+            <span className="workflow-node-icon">
+              <Sparkles size={21} />
+            </span>
+            <div>
+              <strong>AI analysis</strong>
+              <small>Gemini interprets your code</small>
+            </div>
+          </div>
+          <div className="workflow-connector" aria-hidden="true">
+            <span />
+          </div>
+          <div className="workflow-node">
+            <span className="workflow-node-icon">
+              <FileText size={21} />
+            </span>
+            <div>
+              <strong>Documentation</strong>
+              <small>Review, save, and export</small>
+            </div>
+          </div>
+        </div>
+        <p className="workflow-disclaimer">
+          AI-generated documentation should always be reviewed against the
+          original code.
+        </p>
+      </section>
+
+      <section
+        className="landing-capabilities"
+        aria-labelledby="capabilities-heading"
+      >
+        <div className="landing-section-heading">
+          <div>
+            <div className="landing-kicker">
+              <span /> MADE FOR UNDERSTANDING
+            </div>
+            <h2 id="capabilities-heading">Everything in its place.</h2>
+            <p>
+              Explore your code from the first explanation to the final review.
+            </p>
+          </div>
+        </div>
+        <div className="capability-grid">
+          <article className="capability-card">
+            <span className="capability-icon">
+              <BookOpen size={19} />
+            </span>
+            <h3>Explain the details</h3>
+            <p>
+              Break down logic, functions, and behavior for your chosen
+              audience.
+            </p>
+          </article>
+          <article className="capability-card">
+            <span className="capability-icon">
+              <GitCompareArrows size={19} />
+            </span>
+            <h3>Compare perspectives</h3>
+            <p>
+              See how different prompts approach the same code and record your
+              evaluation.
+            </p>
+          </article>
+          <article className="capability-card">
+            <span className="capability-icon">
+              <Layers3 size={19} />
+            </span>
+            <h3>Keep your work together</h3>
+            <p>
+              Return to saved documentation, review sample results, and export
+              your work.
+            </p>
+          </article>
+        </div>
+        <div className="landing-bottom-cta">
+          <div>
+            <h2>Ready to get started?</h2>
+            <p>Open the workspace and bring your code.</p>
+          </div>
+          <Link className="landing-primary" href="/dashboard">
+            Go to dashboard
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }
